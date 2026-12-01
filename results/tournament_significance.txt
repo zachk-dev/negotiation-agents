@@ -1,0 +1,9 @@
+Hybrid compared to each agent (paired Wilcoxon, Holm-corrected)
+
+agent   compared_to  difference  p_value
+hybrid  bayesian     0.033       7.8e-11
+hybrid  boulware     0.043       1.8e-13
+hybrid  conceder     0.135       1.2e-20
+hybrid  qlearning    0.025       1.6e-06
+hybrid  random       0.240       1.2e-20
+hybrid  titfortat    0.082       4.5e-20

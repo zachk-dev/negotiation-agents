@@ -1,0 +1,10 @@
+Mean utility by difficulty
+
+agent      easy   medium  hard
+random     0.468  0.402   0.387
+conceder   0.612  0.506   0.455
+boulware   0.723  0.580   0.546
+titfortat  0.645  0.565   0.522
+bayesian   0.770  0.595   0.514
+qlearning  0.703  0.608   0.590
+hybrid     0.765  0.636   0.576

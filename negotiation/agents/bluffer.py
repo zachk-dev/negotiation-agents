@@ -1,4 +1,4 @@
-"""Agent that lies, used to test how easily the other agents are tricked."""
+"""Agents that send messages to influence the other side, truthfully or not."""
 
 from dataclasses import replace
 
@@ -43,3 +43,14 @@ class BluffingAgent(BoulwareAgent):
             fake = self.domain.issues[self.preferences.weights.argmin()].name
             return f"The most important issue for us is {fake}. {pressure}"
         return pressure
+
+
+class HonestAgent(BoulwareAgent):
+    """Plays like Boulware and truthfully says which issue matters most to it."""
+
+    def act(self, turn, incoming):
+        move = super().act(turn, incoming)
+        if move.accept:
+            return move
+        top = self.domain.issues[self.preferences.weights.argmax()].name
+        return replace(move, message=f"The most important issue for us is {top}.")
