@@ -94,5 +94,24 @@ class ConcederAgent(TimeDependentAgent):
         super().__init__(e=2.0)
 
 
+class TitForTatAgent(TargetAgent):
+    """Concedes as much as the opponent has conceded to it (Faratin et al., 1998).
+
+    The Q-learning agents never train against this one, so it shows how they do
+    against a strategy they have not seen before.
+    """
+
+    def start(self, role, preferences, max_turns, rng):
+        super().start(role, preferences, max_turns, rng)
+        self.received: list[float] = []
+
+    def observe(self, turn, incoming):
+        self.received.append(self.preferences.utility(incoming.offer))
+
+    def next_target(self, turn):
+        conceded = max(self.received) - self.received[0] if self.received else 0.0
+        return max(self.preferences.reservation, 1 - conceded)
+
+
 def to_outcome(row) -> Outcome:
     return tuple(int(index) for index in row)

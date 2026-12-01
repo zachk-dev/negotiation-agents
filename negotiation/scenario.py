@@ -25,12 +25,13 @@ class Scenario:
     domain: Domain
     buyer: Preferences
     seller: Preferences
+    group: str = ""  # easy, medium, hard or anac; used to break down the results
 
     def preferences(self, role: str) -> Preferences:
         return self.buyer if role == BUYER else self.seller
 
 
-def generate_scenario(seed: int, conflict: float) -> Scenario:
+def generate_scenario(seed: int, conflict: float, group: str = "") -> Scenario:
     """Create a random scenario on the business domain.
 
     conflict = 0: the buyer's most important issue is the seller's least
@@ -60,13 +61,18 @@ def generate_scenario(seed: int, conflict: float) -> Scenario:
         domain,
         Preferences(domain, buyer_weights, buyer_values, rng.uniform(0.2, 0.4)),
         Preferences(domain, seller_weights, seller_values, rng.uniform(0.2, 0.4)),
+        group,
     )
 
 
 def generate_scenarios(count: int, first_seed: int) -> list[Scenario]:
     """Scenarios that cycle through easy, medium and hard."""
-    levels = list(DIFFICULTIES.values())
-    return [generate_scenario(first_seed + i, levels[i % len(levels)]) for i in range(count)]
+    levels = list(DIFFICULTIES.items())
+    scenarios = []
+    for i in range(count):
+        group, conflict = levels[i % len(levels)]
+        scenarios.append(generate_scenario(first_seed + i, conflict, group))
+    return scenarios
 
 
 def _reverse_ranking(weights: np.ndarray) -> np.ndarray:
