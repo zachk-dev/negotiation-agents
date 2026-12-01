@@ -64,7 +64,7 @@ def main():
 
     RESULTS_DIR.mkdir(exist_ok=True)
     with open(RESULTS_DIR / "training.csv", "w", newline="") as file:
-        writer = csv.writer(file)
+        writer = csv.writer(file, lineterminator="\n")
         writer.writerow(["agent", "episode", "mean_utility"])
         for agent_class in (QLearningAgent, PlannerAgent):
             table, curve = train(agent_class, args.episodes)
