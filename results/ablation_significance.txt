@@ -1,0 +1,7 @@
+Full hybrid compared to each variant (paired Wilcoxon, Holm-corrected)
+
+agent  compared_to         difference  p_value
+full   neither             0.079       3e-19
+full   no_message_reading  0.001       0.14
+full   no_opponent_model   0.047       1.3e-09
+full   no_qlearning        0.041       6.7e-15

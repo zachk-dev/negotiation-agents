@@ -1,0 +1,8 @@
+Ablation
+
+agent               utility  ci_low  ci_high  deal_rate  bad_deal_rate  welfare  pareto_distance  nash_distance  turns
+full                0.649    0.632   0.666    0.947      0.000          0.903    0.042            0.166          16.490
+no_message_reading  0.648    0.631   0.665    0.947      0.000          0.902    0.043            0.166          16.499
+no_qlearning        0.607    0.590   0.626    0.996      0.000          0.923    0.041            0.186          16.079
+no_opponent_model   0.601    0.587   0.617    0.875      0.000          0.821    0.095            0.215          16.926
+neither             0.569    0.555   0.585    0.983      0.000          0.863    0.092            0.211          17.133

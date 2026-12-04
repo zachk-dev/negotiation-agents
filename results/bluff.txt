@@ -1,0 +1,10 @@
+Utility lost because of bluffing messages
+
+agent      loss_from_bluffing  ci_low  ci_high  p_value  bad_deal_rate  turns
+random     0.000               0.000   0.000    1        0.000          17.663
+conceder   0.000               0.000   0.000    1        0.000          17.804
+boulware   0.000               0.000   0.000    1        0.000          19.542
+titfortat  0.000               0.000   0.000    1        0.000          19.304
+bayesian   0.000               0.000   0.000    1        0.000          18.058
+qlearning  0.000               0.000   0.000    1        0.000          19.592
+hybrid     -0.001              -0.003  0.001    1        0.000          18.983
