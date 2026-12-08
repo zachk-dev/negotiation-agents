@@ -5,17 +5,15 @@
 
 import argparse
 import csv
-from pathlib import Path
 
 import numpy as np
 
+from experiments.common import RESULTS_DIR
 from negotiation.agents.bayesian import BayesianAgent
 from negotiation.agents.concession import BoulwareAgent, ConcederAgent, RandomAgent
 from negotiation.agents.qlearning import PlannerAgent, QLearningAgent, QTable
 from negotiation.scenario import ROLES, generate_scenarios
 from negotiation.session import run_session
-
-RESULTS_DIR = Path(__file__).resolve().parents[1] / "results"
 
 # Training scenarios use seeds from here up. Test scenarios use seeds from 0,
 # so the agents are never tested on a scenario they trained on.
