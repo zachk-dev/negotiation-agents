@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Negotiation demo</title>
+<style>
+  :root { --ink:#191919; --muted:#666; --line:#e0e0e0; --page:#f6f6f6; --card:#fff; --buyer:#257de0; --seller:#d9581a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; color:var(--ink); background:var(--page); }
+  main { max-width:1150px; margin:0 auto; padding:16px; }
+  h1 { font-size:20px; margin:0 0 12px; }
+  h2 { font-size:15px; margin:0 0 8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:14px; }
+  .row { display:flex; flex-wrap:wrap; gap:12px; align-items:end; }
+  label { display:block; font-size:13px; color:var(--muted); }
+  select, input, button { font:inherit; padding:6px 8px; border:1px solid #bbb; border-radius:6px; background:#fff; color:var(--ink); }
+  button { cursor:pointer; }
+  button.main { background:var(--ink); color:#fff; border-color:var(--ink); }
+  button:disabled { opacity:.45; cursor:default; }
+  .columns { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:14px; align-items:start; }
+  @media (max-width:800px) { .columns { grid-template-columns:minmax(0,1fr); } }
+  #log { height:430px; overflow-y:auto; }
+  .move { border-left:4px solid var(--buyer); padding:4px 10px; margin-bottom:10px; }
+  .move.seller { border-color:var(--seller); }
+  .move small { color:var(--muted); }
+  .terms { font-size:13px; color:var(--muted); }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  td, th { text-align:left; padding:4px 6px 4px 0; border-bottom:1px solid var(--line); font-weight:normal; }
+  .bar { display:grid; grid-template-columns:70px 1fr 42px; gap:8px; align-items:center; font-size:13px; margin:4px 0; }
+  .track { background:#eee; height:10px; border-radius:3px; position:relative; }
+  .fill { background:var(--buyer); height:100%; border-radius:3px; }
+  .truth { position:absolute; top:-3px; width:3px; height:16px; background:var(--ink); }
+  .note { font-size:13px; color:var(--muted); margin:6px 0 0; }
+  #error { color:#b00020; }
+  svg { width:100%; height:auto; display:block; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Business deal negotiation</h1>
+  <form class="card row" id="setup">
+    <label>Mode<br><select id="mode"><option value="play">Negotiate yourself</option><option value="watch">Watch two agents</option></select></label>
+    <label class="play">Your role<br><select id="role"><option>buyer</option><option>seller</option></select></label>
+    <label class="play">Opponent<br><select id="agent"></select></label>
+    <label class="watch" hidden>Buyer<br><select id="buyer"></select></label>
+    <label class="watch" hidden>Seller<br><select id="seller"></select></label>
+    <label>Difficulty<br><select id="difficulty"></select></label>
+    <label>Scenario number<br><input id="seed" type="number" min="0" value="1" required style="width:110px"></label>
+    <button class="main">Start</button>
+  </form>
+  <p id="error" role="alert"></p>
+
+  <div class="columns" id="game" hidden>
+    <div>
+      <div class="card"><h2 id="status"></h2><div id="log" aria-live="polite"></div>
+        <button id="next" hidden>Next move</button></div>
+      <form class="card" id="offer" hidden>
+        <h2>Your offer: <span id="worth"></span> points</h2>
+        <div class="row" id="pickers"></div>
+        <label style="margin-top:10px">Message (optional)<br><input id="message" style="width:100%" maxlength="500"></label>
+        <div class="row" style="margin-top:10px">
+          <button class="main">Send offer</button>
+          <button type="button" id="accept" disabled>Accept their offer</button>
+        </div>
+      </form>
+    </div>
+    <div>
+      <div class="card" id="points" hidden><h2>Your points</h2><table></table><p class="note"></p></div>
+      <div class="card" id="beliefs" hidden><h2></h2><div></div><p class="note"></p></div>
+      <div class="card" id="map" hidden><h2>Result</h2><p></p><svg viewBox="0 0 340 320" role="img" aria-label="Map of the offers and the best possible deals"></svg>
+        <p class="note">Grey line: Pareto frontier (best possible deals). Diamond: Nash solution. Dots: offers by the buyer (blue) and seller (orange). Star: the agreement.</p></div>
+    </div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let game = null;    // the current game, as described by the server
+let offers = [];    // [role, [buyer utility, seller utility]] for the result map
+
+async function api(action, body = {}) {
+  const response = await fetch(`/api/${action}`, { method: "POST", body: JSON.stringify(body) });
+  const answer = await response.json();
+  if (!response.ok) throw new Error(answer.error);
+  return answer;
+}
+
+// Run an action with the button disabled, and show any error on the page.
+async function attempt(button, action) {
+  $("error").textContent = "";
+  button.disabled = true;
+  try { await action(); } catch (error) { $("error").textContent = error.message; }
+  finally { button.disabled = false; }
+}
+
+function element(tag, text = "", className = "") {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = className;
+  return node;
+}
+
+function score(points, offer) {
+  return game.issues.reduce((sum, i) => sum + points[i.name][i.values.indexOf(offer[i.name])], 0);
+}
+
+function addMove(role, speaker, move, points) {
+  const box = element("div", "", `move ${role}`);
+  const worth = move.offer && points ? ` · worth ${score(points, move.offer).toFixed(0)} points to you` : "";
+  box.append(element("strong", speaker), element("small", worth));
+  if (move.message) box.append(element("div", move.message));
+  if (move.accept) box.append(element("div", "Accepts the offer."));
+  if (move.offer) box.append(element("div", Object.entries(move.offer).map(([k, v]) => `${k}: ${v}`).join(" · "), "terms"));
+  $("log").append(box);
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+function showBeliefs(title, thinking, truth) {
+  $("beliefs").hidden = !thinking;
+  if (!thinking) return;
+  const [heading, bars, note] = $("beliefs").children;
+  heading.textContent = title;
+  bars.replaceChildren(...Object.entries(thinking.beliefs).map(([name, weight]) => {
+    const row = element("div", "", "bar"), track = element("div", "", "track"), fill = element("div", "", "fill");
+    fill.style.width = `${100 * weight}%`;
+    track.append(fill);
+    if (truth) {
+      const mark = element("div", "", "truth");
+      mark.style.left = `calc(${100 * truth[name]}% - 1px)`;
+      track.append(mark);
+    }
+    row.append(element("span", name), track, element("span", `${(100 * weight).toFixed(0)}%`));
+    return row;
+  }));
+  note.textContent = "Bars: the agent's guess after each offer (Bayes' rule)." + (truth ? " Black marks: the true weights." : "");
+}
+
+function showResult(result, summary) {
+  $("map").hidden = false;
+  $("map").querySelector("p").textContent = summary;
+  const x = v => 35 + 290 * v, y = v => 285 - 270 * v;
+  const line = result.pareto.map(([b, s]) => `${x(b)},${y(s)}`).join(" ");
+  const dots = offers.map(([role, [b, s]]) =>
+    `<circle cx="${x(b)}" cy="${y(s)}" r="4" fill="var(--${role})" stroke="#fff"/>`).join("");
+  const [nb, ns] = result.nash;
+  const star = result.point ? `<text x="${x(result.point[0])}" y="${y(result.point[1]) + 8}" font-size="24" text-anchor="middle">★</text>` : "";
+  $("map").querySelector("svg").innerHTML = `
+    <path d="M35 15V285H325" fill="none" stroke="#bbb"/>
+    <polyline points="${line}" fill="none" stroke="#888" stroke-width="1.5"/>
+    ${dots}<rect x="${x(nb) - 5}" y="${y(ns) - 5}" width="10" height="10" fill="#00a080" transform="rotate(45 ${x(nb)} ${y(ns)})"/>${star}
+    <text x="180" y="308" font-size="12" text-anchor="middle" fill="#666">Buyer's utility</text>
+    <text x="16" y="150" font-size="12" text-anchor="middle" fill="#666" transform="rotate(-90 16 150)">Seller's utility</text>`;
+}
+
+function reset() {
+  offers = [];
+  $("log").replaceChildren();
+  $("game").hidden = false;
+  for (const id of ["offer", "points", "beliefs", "map", "next"]) $(id).hidden = true;
+}
+
+// --- Negotiate yourself ---
+
+async function startPlaying() {
+  game = await api("new", { agent: $("agent").value, role: $("role").value, difficulty: $("difficulty").value, seed: $("seed").value });
+  reset();
+  game.agentName = $("agent").value;
+  $("offer").hidden = $("points").hidden = false;
+  $("accept").disabled = true;
+  $("status").textContent = `You are the ${game.role}. Turn 1 of ${game.max_turns}.`;
+
+  $("pickers").replaceChildren(...game.issues.map(issue => {
+    const label = element("label", issue.name), select = element("select");
+    const points = game.you.points[issue.name];
+    issue.values.forEach(value => select.append(element("option", value)));
+    select.selectedIndex = points.indexOf(Math.max(...points));
+    select.name = issue.name;
+    label.append(element("br"), select);
+    return label;
+  }));
+  $("points").querySelector("table").replaceChildren(...game.issues.map(issue => {
+    const row = element("tr");
+    row.append(element("th", issue.name), element("td", issue.values.map((v, i) => `${v}: ${game.you.points[issue.name][i].toFixed(0)}`).join(" · ")));
+    return row;
+  }));
+  $("points").querySelector(".note").textContent = `No deal is worth ${game.you.reservation.toFixed(0)} points to you, so do not accept less than that.`;
+  updateWorth();
+}
+
+function currentOffer() {
+  return Object.fromEntries([...$("pickers").querySelectorAll("select")].map(s => [s.name, s.value]));
+}
+
+function updateWorth() { $("worth").textContent = score(game.you.points, currentOffer()).toFixed(0); }
+
+async function play(accept) {
+  const move = { accept, offer: accept ? null : currentOffer(), message: accept ? "" : $("message").value };
+  const state = await api("move", { id: game.id, ...move });
+  const them = game.role === "buyer" ? "seller" : "buyer";
+  addMove(game.role, "You", move);
+  $("message").value = "";
+  if (!accept) offers.push([game.role, move.offer]);
+  if (state.reply) {
+    $("accept").disabled = false;
+    addMove(them, `${game.agentName} (${them})`, state.reply, game.you.points);
+    if (state.reply.offer) offers.push([them, state.reply.offer]);
+  }
+  const title = `What ${game.agentName} thinks you care about`;
+  showBeliefs(title, state.thinking, game.you.weights);
+  $("status").textContent = `You are the ${game.role}. Turn ${state.turn + 1} of ${game.max_turns}.`;
+  if (state.result) finishPlaying(state.result, them);
+}
+
+function finishPlaying(result, them) {
+  $("offer").hidden = true;
+  const value = (role, offer) => score(result.preferences[role].points, offer);
+  offers = offers.map(([role, offer]) => [role, [value("buyer", offer) / 100, value("seller", offer) / 100]]);
+  const deal = result.agreement;
+  $("status").textContent = deal ? "Deal reached" : "No deal: time ran out";
+  const points = role => deal ? value(role, deal) : result.preferences[role].reservation;
+  showResult(result, `You got ${points(game.role).toFixed(0)} points (walking away: ${game.you.reservation.toFixed(0)}). ${game.agentName} got ${points(them).toFixed(0)} (walking away: ${result.preferences[them].reservation.toFixed(0)}).`);
+}
+
+// --- Watch two agents ---
+
+async function startWatching() {
+  const names = { buyer: $("buyer").value, seller: $("seller").value };
+  game = await api("watch", { ...names, difficulty: $("difficulty").value, seed: $("seed").value });
+  reset();
+  game.names = names;
+  game.shown = 0;
+  $("next").hidden = false;
+  showNextMove();
+}
+
+function showNextMove() {
+  const move = game.moves[game.shown++];
+  const { role } = move, them = role === "buyer" ? "seller" : "buyer";
+  addMove(role, `${game.names[role]} (${role})`, move);
+  if (move.point) offers.push([role, move.point]);
+  if (move.thinking) showBeliefs(`What ${game.names[role]} (${role}) thinks the ${them} cares about`, move.thinking, game.result.preferences[them].weights);
+  $("status").textContent = `Move ${game.shown} of ${game.moves.length}`;
+  if (game.shown < game.moves.length) return;
+  $("next").hidden = true;
+  const { point, preferences } = game.result;
+  $("status").textContent = point ? "Deal reached" : "No deal: time ran out";
+  const points = (role, i) => (point ? 100 * point[i] : preferences[role].reservation).toFixed(0);
+  showResult(game.result, `${game.names.buyer} (buyer) got ${points("buyer", 0)} points and ${game.names.seller} (seller) got ${points("seller", 1)}.`);
+}
+
+// --- Page setup ---
+
+$("mode").onchange = () => {
+  for (const mode of ["play", "watch"])
+    document.querySelectorAll(`.${mode}`).forEach(node => node.hidden = $("mode").value !== mode);
+};
+$("setup").onsubmit = event => {
+  event.preventDefault();
+  attempt(event.submitter, $("mode").value === "play" ? startPlaying : startWatching);
+};
+$("offer").onsubmit = event => {
+  event.preventDefault();
+  attempt(event.submitter, () => play(false));
+};
+$("accept").onclick = () => attempt($("accept"), () => play(true));
+$("pickers").onchange = updateWorth;
+$("next").onclick = showNextMove;
+
+api("options").then(({ agents, difficulties }) => {
+  for (const id of ["agent", "buyer", "seller"]) $(id).append(...agents.map(name => element("option", name)));
+  $("difficulty").append(...difficulties.map(name => element("option", name)));
+  $("agent").value = $("buyer").value = "hybrid";
+  $("seller").value = "bluffer";
+  $("difficulty").value = "medium";
+});
+</script>
+</body>
+</html>
