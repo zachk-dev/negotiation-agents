@@ -83,7 +83,12 @@ Mean utility over 120 test scenarios, with 95% confidence intervals:
 - The hybrid agent scores highest (0.659). It is significantly better than every other agent here (paired Wilcoxon tests, Holm-corrected, all p < 0.001).
 - Both parts of its planner help. Without the opponent model the score in the ablation test drops from 0.649 to 0.601, and without Q-learning it drops to 0.607. Reading messages makes no significant difference.
 - On the four ANAC scenarios the hybrid is only fourth (0.775, compared to 0.835 for `titfortat`). It was trained on generated scenarios, and what it learned does not fully carry over.
-- In these runs the hybrid used fixed phrases, not an LLM. **The LLM experiments have not been run yet**, so there is no result yet for the LLM-only agent or for how it handles bluffing.
+- In these runs the hybrid used fixed phrases, not an LLM.
+
+With the LLM (Claude Sonnet 5.5, 15 test scenarios, `results/llm_tournament.txt` and `results/bluff_llm.txt`):
+
+- The LLM-only agent scores 0.558, sixth of eight. The hybrid, using the LLM as its talker, scores 0.099 more (p < 0.001).
+- The LLM-only agent is the only agent that loses utility to bluffing messages: 0.039 on average (95% CI 0.016 to 0.062; p = 0.15 after the Holm correction, so more scenarios are needed to confirm it). The hybrid with an LLM talker loses nothing.
 
 ## Project layout
 
